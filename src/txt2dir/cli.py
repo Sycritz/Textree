@@ -7,54 +7,93 @@ from typing import Iterator
 import click
 
 
-def strip_tree_chars(line: str) -> tuple[str, int]:
-    """Remove tree drawing characters and calculate depth."""
-    original = line
-    
-    # Remove common tree characters
-    cleaned = re.sub(r'^[│├└─\s]+', '', line)
-    
-    # Calculate depth by counting indentation groups
-    depth = 0
-    for char in original:
-        if char in '│├└':
-            depth += 1
-        elif char == ' ':
+def detect_indent_size(lines: list[str]) -> int:
+    """Detect the indentation size used in the file."""
+    indents = []
+    for line in lines:
+        if not line.strip() or line.strip().startswith('#'):
             continue
-        else:
-            break
+        if any(c in line for c in '│├└─'):
+            continue
+        
+        stripped = line.lstrip()
+        if stripped and line[0] == ' ':
+            indent = len(line) - len(stripped)
+            if indent > 0:
+                indents.append(indent)
     
-    # Alternative: count by position if tree chars not present
-    if depth == 0:
-        leading_spaces = len(line) - len(line.lstrip())
-        depth = leading_spaces // 4
+    if not indents:
+        return 4
     
-    return cleaned.strip(), depth
+    from math import gcd
+    from functools import reduce
+    return reduce(gcd, indents)
+
+
+def parse_tree_line(line: str) -> tuple[str, int]:
+    """Parse a tree-format line and return (name, depth).
+    
+    Depth is calculated by counting tree structure groups:
+    ├── item       -> depth 1
+    │   ├── sub    -> depth 2 (one │ group + one ├)
+    │   │   └── x  -> depth 3 (two │ groups + one └)
+    """
+    # Split by branch characters to get prefix and name
+    match = re.match(r'^((?:[│\s]*[├└]─+\s+)|(?:[│\s]+))', line)
+    
+    if not match:
+        # No tree characters, probably root
+        return line.strip(), 0
+    
+    prefix = match.group(1)
+    name = line[len(prefix):].strip()
+    
+    # Count depth by counting vertical bars and branch chars
+    # Each │ followed by spaces is one level, final ├ or └ is the item level
+    depth = prefix.count('│') + prefix.count('├') + prefix.count('└')
+    
+    return name, depth
 
 
 def parse_structure(lines: Iterator[str]) -> list[tuple[int, str, bool]]:
     """Parse text (plain or tree format) into (depth, name, is_file) tuples."""
+    lines_list = list(lines)
     items = []
     
-    for line in lines:
+    # Check if it's tree format
+    has_tree_chars = any(any(c in line for c in '│├└─') for line in lines_list)
+    
+    if not has_tree_chars:
+        indent_size = detect_indent_size(lines_list)
+    
+    for line in lines_list:
         if not line.strip() or line.strip().startswith('#'):
             continue
         
-        # Handle both formats
-        if any(c in line for c in '│├└─'):
-            name, depth = strip_tree_chars(line)
+        # Skip pure connector lines (only │ and whitespace)
+        if re.match(r'^[│\s]*$', line):
+            continue
+        
+        if has_tree_chars:
+            # Check if line has actual tree branch characters
+            if any(c in line for c in '├└'):
+                name, depth = parse_tree_line(line)
+            else:
+                # Root level item (no tree chars)
+                name = line.strip()
+                depth = 0
         else:
-            depth = len(line) - len(line.lstrip())
+            # Plain indented format
+            leading_spaces = len(line) - len(line.lstrip())
+            depth = leading_spaces // indent_size
             name = line.strip()
         
         if not name:
             continue
             
-        # Directories end with / or are inferred by context
         is_file = not name.endswith('/')
         name = name.rstrip('/')
         
-        # Skip if it's just a tree connector line
         if name:
             items.append((depth, name, is_file))
     
@@ -66,14 +105,12 @@ def create_structure(base: Path, items: list[tuple[int, str, bool]]) -> None:
     if not items:
         return
     
-    # Normalize depths to start from 0
     min_depth = min(d for d, _, _ in items)
     items = [(d - min_depth, n, f) for d, n, f in items]
     
     path_stack = [base]
     
     for depth, name, is_file in items:
-        # Adjust stack to current depth
         path_stack = path_stack[:depth + 1]
         
         current_path = path_stack[-1] / name
@@ -96,6 +133,7 @@ def main(input_file: Path, output: Path | None, dry_run: bool) -> None:
     """Generate directory structure from text file.
     
     Supports both plain indented format and tree format with │├└─ characters.
+    Auto-detects indent size (2 spaces, 4 spaces, tabs, etc.)
     
     Format:
       - Directories end with /
@@ -105,7 +143,7 @@ def main(input_file: Path, output: Path | None, dry_run: bool) -> None:
     """
     output = output or Path.cwd()
     
-    with input_file.open() as f:
+    with input_file.open(encoding='utf-8') as f:
         items = parse_structure(f)
     
     if not items:
@@ -114,7 +152,6 @@ def main(input_file: Path, output: Path | None, dry_run: bool) -> None:
     
     if dry_run:
         click.echo(f"Would create in {output}:")
-        prev_depth = -1
         for depth, name, is_file in items:
             indent = "  " * depth
             icon = "📄" if is_file else "📁"

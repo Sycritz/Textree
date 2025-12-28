@@ -3,13 +3,13 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "textree"
-version = "0.1.0"
+name = "txt2dir"
+version = "0.1.4"
 description = "CLI tool to generate directory structures from text files"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "Sycritz", email = "anis.medjdoul@nhsm.edu.dz" }]
+authors = [{ name = "Sycritz", email = "anis.medjdoul01@gmail.com" }]
 dependencies = ["click>=8.0"]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -21,10 +21,10 @@ classifiers = [
 ]
 
 [project.scripts]
-textree = "textree.cli:main"
+txt2dir = "txt2dir.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/Sycritz/Textree"
+Homepage = "https://github.com/Sycritz/txt2dir"
 
 [tool.setuptools.packages.find]
 where = ["src"]
