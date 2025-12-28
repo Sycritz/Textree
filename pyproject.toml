@@ -3,13 +3,13 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "txtree"
+name = "textree"
 version = "0.1.0"
 description = "CLI tool to generate directory structures from text files"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "sycritz", email = "anis.medjdoul@nhsm.edu.dz" }]
+authors = [{ name = "Sycritz", email = "anis.medjdoul@nhsm.edu.dz" }]
 dependencies = ["click>=8.0"]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -21,7 +21,10 @@ classifiers = [
 ]
 
 [project.scripts]
-txtree = "txtree.cli:main"
+textree = "textree.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/Sycritz/Textree"
+
+[tool.setuptools.packages.find]
+where = ["src"]
